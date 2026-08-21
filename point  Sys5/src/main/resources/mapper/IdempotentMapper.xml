@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.lys.points.infrastructure.persistence.mapper.IdempotentMapper">
+
+    <resultMap id="idemMap" type="com.lys.points.infrastructure.persistence.po.IdempotentRecord">
+        <id property="id" column="id"/>
+        <result property="appId" column="app_id"/>
+        <result property="bizScene" column="biz_scene"/>
+        <result property="idempotencyKey" column="idempotency_key"/>
+        <result property="requestHash" column="request_hash"/>
+        <result property="status" column="status"/>
+        <result property="resultTxnNo" column="result_txn_no"/>
+        <result property="responseBody" column="response_body"/>
+        <result property="errorCode" column="error_code"/>
+        <result property="errorMessage" column="error_message"/>
+        <result property="lockedAt" column="locked_at"/>
+        <result property="expireAt" column="expire_at"/>
+        <result property="createdAt" column="created_at"/>
+        <result property="updatedAt" column="updated_at"/>
+    </resultMap>
+
+    <insert id="tryAcquire">
+        INSERT INTO pt_idempotent_record
+            (app_id, biz_scene, idempotency_key, request_hash, status, locked_at,
+             expire_at, created_at, updated_at)
+        VALUES
+            (#{appId}, #{bizScene}, #{key}, #{hash}, 'PROCESSING', #{now},
+             #{expireAt}, #{now}, #{now})
+        ON CONFLICT (app_id, biz_scene, idempotency_key) DO UPDATE
+           SET status       = 'PROCESSING',
+               locked_at    = #{now},
+               request_hash = EXCLUDED.request_hash,
+               updated_at   = #{now}
+         WHERE pt_idempotent_record.status = 'PROCESSING'
+           AND pt_idempotent_record.locked_at &lt; #{staleBefore}
+    </insert>
+
+    <select id="select" resultMap="idemMap">
+        SELECT id, app_id, biz_scene, idempotency_key, request_hash, status, result_txn_no,
+               response_body, error_code, error_message, locked_at, expire_at, created_at, updated_at
+          FROM pt_idempotent_record
+         WHERE app_id = #{appId} AND biz_scene = #{bizScene} AND idempotency_key = #{key}
+    </select>
+
+    <update id="markSuccess">
+        UPDATE pt_idempotent_record
+           SET status = 'SUCCESS',
+               result_txn_no = #{txnNo},
+               response_body = #{responseBody}::jsonb,
+               updated_at = #{now}
+         WHERE app_id = #{appId} AND biz_scene = #{bizScene} AND idempotency_key = #{key}
+    </update>
+
+    <update id="markFailed">
+        UPDATE pt_idempotent_record
+           SET status = 'FAILED',
+               error_code = #{errorCode},
+               error_message = #{errorMessage},
+               updated_at = #{now}
+         WHERE app_id = #{appId} AND biz_scene = #{bizScene} AND idempotency_key = #{key}
+    </update>
+
+    <delete id="delete">
+        DELETE FROM pt_idempotent_record
+         WHERE app_id = #{appId} AND biz_scene = #{bizScene} AND idempotency_key = #{key}
+    </delete>
+
+    <delete id="deleteExpired">
+        DELETE FROM pt_idempotent_record
+         WHERE id IN (SELECT id FROM pt_idempotent_record WHERE expire_at &lt; #{now} LIMIT #{size})
+    </delete>
+</mapper>

@@ -1,0 +1,134 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.lys.points.infrastructure.persistence.mapper.AdminMapper">
+
+    <resultMap id="userMap" type="com.lys.points.infrastructure.persistence.po.AdminRows$User">
+        <id property="id" column="id"/>
+        <result property="username" column="username"/>
+        <result property="passwordHash" column="password_hash"/>
+        <result property="realName" column="real_name"/>
+        <result property="role" column="role"/>
+        <result property="enabled" column="enabled"/>
+        <result property="lastLoginAt" column="last_login_at"/>
+    </resultMap>
+
+    <resultMap id="auditMap" type="com.lys.points.infrastructure.persistence.po.AdminRows$AuditLog">
+        <id property="id" column="id"/>
+        <result property="operatorId" column="operator_id"/>
+        <result property="operatorName" column="operator_name"/>
+        <result property="operation" column="operation"/>
+        <result property="targetType" column="target_type"/>
+        <result property="targetId" column="target_id"/>
+        <result property="requestUri" column="request_uri"/>
+        <result property="requestMethod" column="request_method"/>
+        <result property="requestBody" column="request_body"/>
+        <result property="responseCode" column="response_code"/>
+        <result property="success" column="success"/>
+        <result property="errorMessage" column="error_message"/>
+        <result property="clientIp" column="client_ip"/>
+        <result property="userAgent" column="user_agent"/>
+        <result property="traceId" column="trace_id"/>
+        <result property="costMs" column="cost_ms"/>
+        <result property="createdAt" column="created_at"/>
+    </resultMap>
+
+    <resultMap id="adjustMap" type="com.lys.points.infrastructure.persistence.po.AdminRows$Adjust">
+        <id property="id" column="id"/>
+        <result property="appId" column="app_id"/>
+        <result property="userId" column="user_id"/>
+        <result property="pointType" column="point_type"/>
+        <result property="direction" column="direction"/>
+        <result property="amount" column="amount"/>
+        <result property="expireStrategy" column="expire_strategy"/>
+        <result property="expireDays" column="expire_days"/>
+        <result property="expireAt" column="expire_at"/>
+        <result property="reason" column="reason"/>
+        <result property="remark" column="remark"/>
+        <result property="status" column="status"/>
+        <result property="txnNo" column="txn_no"/>
+        <result property="submittedBy" column="submitted_by"/>
+        <result property="approvedBy" column="approved_by"/>
+        <result property="approvedAt" column="approved_at"/>
+        <result property="rejectRemark" column="reject_remark"/>
+        <result property="createdAt" column="created_at"/>
+    </resultMap>
+
+    <select id="selectUserByUsername" resultMap="userMap">
+        SELECT id, username, password_hash, real_name, role, enabled, last_login_at
+          FROM pt_admin_user
+         WHERE username = #{username} AND deleted_at IS NULL
+    </select>
+
+    <insert id="insertUser" useGeneratedKeys="true" keyProperty="u.id" keyColumn="id">
+        INSERT INTO pt_admin_user (username, password_hash, real_name, role, enabled,
+                                   created_at, updated_at)
+        VALUES (#{u.username}, #{u.passwordHash}, #{u.realName}, #{u.role}, #{u.enabled},
+                #{now}, #{now})
+    </insert>
+
+    <update id="updateLastLogin">
+        UPDATE pt_admin_user SET last_login_at = #{now}, updated_at = #{now} WHERE id = #{id}
+    </update>
+
+    <insert id="insertAuditLog">
+        INSERT INTO pt_audit_log (operator_id, operator_name, operation, target_type, target_id,
+                                  request_uri, request_method, request_body, response_code,
+                                  success, error_message, client_ip, user_agent, trace_id,
+                                  cost_ms, created_at)
+        VALUES (#{l.operatorId}, #{l.operatorName}, #{l.operation}, #{l.targetType}, #{l.targetId},
+                #{l.requestUri}, #{l.requestMethod}, #{l.requestBody}::jsonb, #{l.responseCode},
+                #{l.success}, #{l.errorMessage}, #{l.clientIp}, #{l.userAgent}, #{l.traceId},
+                #{l.costMs}, #{l.createdAt})
+    </insert>
+
+    <select id="selectAuditLogs" resultMap="auditMap">
+        SELECT id, operator_id, operator_name, operation, target_type, target_id, request_uri,
+               request_method, request_body, response_code, success, error_message, client_ip,
+               user_agent, trace_id, cost_ms, created_at
+          FROM pt_audit_log
+         <where>
+             <if test="operatorId != null">AND operator_id = #{operatorId}</if>
+             <if test="targetType != null">AND target_type = #{targetType}</if>
+             <if test="targetId != null">AND target_id = #{targetId}</if>
+         </where>
+         ORDER BY id DESC
+         LIMIT #{size}
+    </select>
+
+    <insert id="insertAdjust" useGeneratedKeys="true" keyProperty="a.id" keyColumn="id">
+        INSERT INTO pt_admin_adjust (app_id, user_id, point_type, direction, amount,
+                                     expire_strategy, expire_days, expire_at, reason, remark,
+                                     status, txn_no, submitted_by, created_at, updated_at)
+        VALUES (#{a.appId}, #{a.userId}, #{a.pointType}, #{a.direction}, #{a.amount},
+                #{a.expireStrategy}, #{a.expireDays}, #{a.expireAt}, #{a.reason}, #{a.remark},
+                #{a.status}, #{a.txnNo}, #{a.submittedBy}, #{now}, #{now})
+    </insert>
+
+    <select id="selectAdjustById" resultMap="adjustMap">
+        SELECT id, app_id, user_id, point_type, direction, amount, expire_strategy, expire_days,
+               expire_at, reason, remark, status, txn_no, submitted_by, approved_by, approved_at,
+               reject_remark, created_at
+          FROM pt_admin_adjust WHERE id = #{id}
+    </select>
+
+    <update id="updateAdjustStatus">
+        UPDATE pt_admin_adjust
+           SET status = #{status},
+               <if test="txnNo != null">txn_no = #{txnNo},</if>
+               <if test="approvedBy != null">approved_by = #{approvedBy}, approved_at = #{now},</if>
+               <if test="rejectRemark != null">reject_remark = #{rejectRemark},</if>
+               updated_at = #{now}
+         WHERE id = #{id}
+    </update>
+
+    <select id="selectAdjusts" resultMap="adjustMap">
+        SELECT id, app_id, user_id, point_type, direction, amount, expire_strategy, expire_days,
+               expire_at, reason, remark, status, txn_no, submitted_by, approved_by, approved_at,
+               reject_remark, created_at
+          FROM pt_admin_adjust
+         <if test="status != null">WHERE status = #{status}</if>
+         ORDER BY id DESC
+         LIMIT #{size}
+    </select>
+</mapper>

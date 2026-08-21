@@ -1,0 +1,32 @@
+spring:
+  flyway:
+    enabled: true
+    clean-disabled: false
+  data:
+    redis:
+      # 集成测试不覆盖 HMAC 验签路径，Redis 只在验签时用到，这里给个不会被连接的地址
+      host: localhost
+      port: 6379
+
+points:
+  business-zone: Asia/Shanghai
+
+  expire:
+    # 定时任务在测试里由用例显式触发，自动调度会让断言的时点变得不确定
+    enabled: false
+    settle-throttle-ms: 0
+
+  freeze-timeout:
+    enabled: false
+
+  recon:
+    enabled: false
+
+  security:
+    jwt-secret: test-only-jwt-secret-key-at-least-32-bytes-long
+
+logging:
+  level:
+    com.lys.points: INFO
+    org.testcontainers: WARN
+    com.github.dockerjava: WARN

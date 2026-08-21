@@ -1,0 +1,102 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.lys.points.infrastructure.persistence.mapper.FreezeOrderMapper">
+
+    <resultMap id="freezeMap" type="com.lys.points.domain.freeze.FreezeOrder">
+        <id property="id" column="id"/>
+        <result property="freezeNo" column="freeze_no"/>
+        <result property="accountId" column="account_id"/>
+        <result property="appId" column="app_id"/>
+        <result property="userId" column="user_id"/>
+        <result property="amount" column="amount"/>
+        <result property="confirmedAmount" column="confirmed_amount"/>
+        <result property="releasedAmount" column="released_amount"/>
+        <result property="expiredAmount" column="expired_amount"/>
+        <result property="status" column="status"/>
+        <result property="bizType" column="biz_type"/>
+        <result property="bizNo" column="biz_no"/>
+        <result property="freezeTxnId" column="freeze_txn_id"/>
+        <result property="timeoutAt" column="timeout_at"/>
+        <result property="finishedAt" column="finished_at"/>
+        <result property="remark" column="remark"/>
+        <result property="version" column="version"/>
+        <result property="createdAt" column="created_at"/>
+        <result property="updatedAt" column="updated_at"/>
+    </resultMap>
+
+    <sql id="cols">
+        id, freeze_no, account_id, app_id, user_id, amount, confirmed_amount, released_amount,
+        expired_amount, status, biz_type, biz_no, freeze_txn_id, timeout_at, finished_at,
+        remark, version, created_at, updated_at
+    </sql>
+
+    <select id="nextId" resultType="long">
+        SELECT nextval(pg_get_serial_sequence('pt_freeze_order', 'id'))
+    </select>
+
+    <insert id="insert">
+        INSERT INTO pt_freeze_order (
+            id, freeze_no, account_id, app_id, user_id, amount, status,
+            biz_type, biz_no, freeze_txn_id, timeout_at, remark, created_at, updated_at)
+        VALUES (
+            #{f.id}, #{f.freezeNo}, #{f.accountId}, #{f.appId}, #{f.userId}, #{f.amount}, #{f.status},
+            #{f.bizType}, #{f.bizNo}, #{f.freezeTxnId}, #{f.timeoutAt}, #{f.remark},
+            #{f.createdAt}, #{f.createdAt})
+    </insert>
+
+    <select id="selectByNo" resultMap="freezeMap">
+        SELECT <include refid="cols"/> FROM pt_freeze_order
+         WHERE freeze_no = #{freezeNo}
+         <if test="appId != null">AND app_id = #{appId}</if>
+    </select>
+
+    <select id="lockByNo" resultMap="freezeMap">
+        SELECT <include refid="cols"/> FROM pt_freeze_order WHERE freeze_no = #{freezeNo} FOR UPDATE
+    </select>
+
+    <select id="selectByBizNo" resultMap="freezeMap">
+        SELECT <include refid="cols"/> FROM pt_freeze_order
+         WHERE app_id = #{appId} AND biz_type = #{bizType} AND biz_no = #{bizNo}
+    </select>
+
+    <update id="updateFinished">
+        UPDATE pt_freeze_order
+           SET confirmed_amount = #{f.confirmedAmount},
+               released_amount  = #{f.releasedAmount},
+               expired_amount   = #{f.expiredAmount},
+               status           = #{f.status},
+               finished_at      = #{f.finishedAt},
+               version          = version + 1,
+               updated_at       = #{now}
+         WHERE id = #{f.id} AND status = 'FROZEN'
+    </update>
+
+    <select id="lockTimeoutBatch" resultMap="freezeMap">
+        SELECT <include refid="cols"/> FROM pt_freeze_order
+         WHERE status = 'FROZEN'
+           AND timeout_at IS NOT NULL
+           AND timeout_at &lt;= #{now}
+         ORDER BY timeout_at
+         LIMIT #{size}
+         FOR UPDATE SKIP LOCKED
+    </select>
+
+    <select id="selectByAccount" resultMap="freezeMap">
+        SELECT <include refid="cols"/> FROM pt_freeze_order
+         WHERE account_id = #{accountId}
+         ORDER BY created_at DESC
+         LIMIT #{size}
+    </select>
+
+    <select id="sumOutstandingByAccount" resultType="long">
+        SELECT COALESCE(SUM(amount - confirmed_amount - released_amount - expired_amount), 0)
+          FROM pt_freeze_order
+         WHERE account_id = #{accountId} AND status = 'FROZEN'
+    </select>
+
+    <select id="countPendingTimeout" resultType="long">
+        SELECT count(*) FROM pt_freeze_order
+         WHERE status = 'FROZEN' AND timeout_at IS NOT NULL AND timeout_at &lt;= #{now}
+    </select>
+</mapper>

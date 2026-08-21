@@ -1,0 +1,190 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.lys.points.infrastructure.persistence.mapper.ReconMapper">
+
+    <resultMap id="taskMap" type="com.lys.points.infrastructure.persistence.po.ReconRows$Task">
+        <id property="id" column="id"/>
+        <result property="reconDate" column="recon_date"/>
+        <result property="reconType" column="recon_type"/>
+        <result property="status" column="status"/>
+        <result property="totalAccounts" column="total_accounts"/>
+        <result property="checkedAccounts" column="checked_accounts"/>
+        <result property="diffCount" column="diff_count"/>
+        <result property="startedAt" column="started_at"/>
+        <result property="finishedAt" column="finished_at"/>
+        <result property="errorMessage" column="error_message"/>
+    </resultMap>
+
+    <resultMap id="diffMap" type="com.lys.points.infrastructure.persistence.po.ReconRows$Diff">
+        <id property="id" column="id"/>
+        <result property="taskId" column="task_id"/>
+        <result property="reconDate" column="recon_date"/>
+        <result property="diffType" column="diff_type"/>
+        <result property="accountId" column="account_id"/>
+        <result property="appId" column="app_id"/>
+        <result property="userId" column="user_id"/>
+        <result property="bucketId" column="bucket_id"/>
+        <result property="expectedValue" column="expected_value"/>
+        <result property="actualValue" column="actual_value"/>
+        <result property="diffValue" column="diff_value"/>
+        <result property="context" column="context"/>
+        <result property="handleStatus" column="handle_status"/>
+        <result property="handledBy" column="handled_by"/>
+        <result property="handledAt" column="handled_at"/>
+        <result property="handleRemark" column="handle_remark"/>
+        <result property="createdAt" column="created_at"/>
+    </resultMap>
+
+    <resultMap id="sumMap" type="com.lys.points.infrastructure.persistence.po.ReconRows$AccountBucketSum">
+        <result property="accountId" column="account_id"/>
+        <result property="appId" column="app_id"/>
+        <result property="userId" column="user_id"/>
+        <result property="accAvailable" column="acc_available"/>
+        <result property="accFrozen" column="acc_frozen"/>
+        <result property="accTotal" column="acc_total"/>
+        <result property="bucketAvailable" column="bucket_available"/>
+        <result property="bucketFrozen" column="bucket_frozen"/>
+    </resultMap>
+
+    <resultMap id="unbalancedMap" type="com.lys.points.infrastructure.persistence.po.ReconRows$UnbalancedBucket">
+        <result property="bucketId" column="bucket_id"/>
+        <result property="accountId" column="account_id"/>
+        <result property="earned" column="earned"/>
+        <result property="sumOfParts" column="sum_of_parts"/>
+    </resultMap>
+
+    <insert id="insertTask" useGeneratedKeys="true" keyProperty="t.id" keyColumn="id">
+        INSERT INTO pt_recon_task (recon_date, recon_type, status, started_at, created_at)
+        VALUES (#{t.reconDate}, #{t.reconType}, #{t.status}, #{now}, #{now})
+        ON CONFLICT (recon_date, recon_type) DO NOTHING
+    </insert>
+
+    <select id="selectTask" resultMap="taskMap">
+        SELECT id, recon_date, recon_type, status, total_accounts, checked_accounts,
+               diff_count, started_at, finished_at, error_message
+          FROM pt_recon_task
+         WHERE recon_date = #{reconDate} AND recon_type = #{reconType}
+    </select>
+
+    <update id="updateTask">
+        UPDATE pt_recon_task
+           SET status = #{t.status},
+               total_accounts = #{t.totalAccounts},
+               checked_accounts = #{t.checkedAccounts},
+               diff_count = #{t.diffCount},
+               finished_at = #{t.finishedAt},
+               error_message = #{t.errorMessage}
+         WHERE id = #{t.id}
+    </update>
+
+    <select id="selectRecentTasks" resultMap="taskMap">
+        SELECT id, recon_date, recon_type, status, total_accounts, checked_accounts,
+               diff_count, started_at, finished_at, error_message
+          FROM pt_recon_task
+         ORDER BY recon_date DESC, id DESC
+         LIMIT #{size}
+    </select>
+
+    <insert id="insertDiff">
+        INSERT INTO pt_recon_diff (task_id, recon_date, diff_type, account_id, app_id, user_id,
+                                   bucket_id, expected_value, actual_value, diff_value,
+                                   context, handle_status, created_at)
+        VALUES (#{d.taskId}, #{d.reconDate}, #{d.diffType}, #{d.accountId}, #{d.appId}, #{d.userId},
+                #{d.bucketId}, #{d.expectedValue}, #{d.actualValue}, #{d.diffValue},
+                #{d.context}::jsonb, 'PENDING', #{now})
+    </insert>
+
+    <select id="selectDiffs" resultMap="diffMap">
+        SELECT id, task_id, recon_date, diff_type, account_id, app_id, user_id, bucket_id,
+               expected_value, actual_value, diff_value, context, handle_status,
+               handled_by, handled_at, handle_remark, created_at
+          FROM pt_recon_diff
+         <where>
+             <if test="taskId != null">AND task_id = #{taskId}</if>
+             <if test="accountId != null">AND account_id = #{accountId}</if>
+             <if test="handleStatus != null">AND handle_status = #{handleStatus}</if>
+         </where>
+         ORDER BY id DESC
+         LIMIT #{size}
+    </select>
+
+    <select id="selectDiffById" resultMap="diffMap">
+        SELECT id, task_id, recon_date, diff_type, account_id, app_id, user_id, bucket_id,
+               expected_value, actual_value, diff_value, context, handle_status,
+               handled_by, handled_at, handle_remark, created_at
+          FROM pt_recon_diff WHERE id = #{id}
+    </select>
+
+    <update id="updateDiffHandled">
+        UPDATE pt_recon_diff
+           SET handle_status = #{handleStatus},
+               handled_by = #{handledBy},
+               handle_remark = #{remark},
+               handled_at = #{now}
+         WHERE id = #{id}
+    </update>
+
+    <!-- 只返回有差异的账户；正常情况下结果集为空 -->
+    <select id="checkL1" resultMap="sumMap">
+        SELECT a.id AS account_id,
+               a.app_id AS app_id,
+               a.user_id AS user_id,
+               a.available_balance AS acc_available,
+               a.frozen_balance AS acc_frozen,
+               a.total_balance AS acc_total,
+               COALESCE(SUM(b.available_amount) FILTER (
+                   WHERE b.status = 'ACTIVE' AND b.expire_at &gt; #{now}), 0) AS bucket_available,
+               COALESCE(SUM(b.frozen_amount), 0) AS bucket_frozen
+          FROM pt_account a
+          LEFT JOIN pt_bucket b ON b.account_id = a.id
+         WHERE a.id IN
+         <foreach collection="accountIds" item="id" open="(" separator="," close=")">#{id}</foreach>
+         GROUP BY a.id, a.app_id, a.user_id, a.available_balance, a.frozen_balance, a.total_balance
+        HAVING a.available_balance &lt;&gt; COALESCE(SUM(b.available_amount) FILTER (
+                   WHERE b.status = 'ACTIVE' AND b.expire_at &gt; #{now}), 0)
+            OR a.frozen_balance &lt;&gt; COALESCE(SUM(b.frozen_amount), 0)
+            OR a.total_balance &lt;&gt; a.available_balance + a.frozen_balance
+    </select>
+
+    <select id="checkL3" resultMap="unbalancedMap">
+        SELECT id AS bucket_id, account_id,
+               earned_amount AS earned,
+               available_amount + frozen_amount + consumed_amount + expired_amount AS sum_of_parts
+          FROM pt_bucket
+         WHERE account_id IN
+         <foreach collection="accountIds" item="id" open="(" separator="," close=")">#{id}</foreach>
+           AND earned_amount &lt;&gt; available_amount + frozen_amount + consumed_amount + expired_amount
+    </select>
+
+    <select id="checkNegative" resultMap="sumMap">
+        SELECT id AS account_id, app_id, user_id,
+               available_balance AS acc_available,
+               frozen_balance AS acc_frozen,
+               total_balance AS acc_total,
+               0 AS bucket_available,
+               0 AS bucket_frozen
+          FROM pt_account
+         WHERE id IN
+         <foreach collection="accountIds" item="id" open="(" separator="," close=")">#{id}</foreach>
+           AND (available_balance &lt; 0 OR frozen_balance &lt; 0 OR total_balance &lt; 0)
+    </select>
+
+    <insert id="upsertSnapshot">
+        INSERT INTO pt_account_daily_snapshot
+            (snapshot_date, account_id, total_balance, available_balance, frozen_balance, created_at)
+        SELECT #{snapshotDate}, id, total_balance, available_balance, frozen_balance, #{now}
+          FROM pt_account
+         WHERE id IN
+         <foreach collection="accountIds" item="id" open="(" separator="," close=")">#{id}</foreach>
+        ON CONFLICT (snapshot_date, account_id) DO UPDATE
+           SET total_balance = EXCLUDED.total_balance,
+               available_balance = EXCLUDED.available_balance,
+               frozen_balance = EXCLUDED.frozen_balance
+    </insert>
+
+    <select id="selectSnapshotTotal" resultType="long">
+        SELECT total_balance FROM pt_account_daily_snapshot
+         WHERE snapshot_date = #{snapshotDate} AND account_id = #{accountId}
+    </select>
+</mapper>

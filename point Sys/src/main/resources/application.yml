@@ -1,0 +1,42 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: points-system
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/points}
+    username: ${DB_USERNAME:points}
+    password: ${DB_PASSWORD:points}
+    driver-class-name: org.postgresql.Driver
+  jpa:
+    hibernate:
+      ddl-auto: update
+    open-in-view: false
+    properties:
+      hibernate:
+        format_sql: false
+        jdbc:
+          time_zone: UTC
+    show-sql: false
+  jackson:
+    default-property-inclusion: non_null
+    time-zone: UTC
+
+app:
+  jwt:
+    # 生产环境请通过环境变量 APP_JWT_SECRET 覆盖（至少 32 字节的 Base64/随机串）
+    secret: ${APP_JWT_SECRET:ZmVsaXgtcG9pbnRzLXN5c3RlbS1zdXBlci1zZWNyZXQta2V5LTIwMjYtY2hhbmdlLW1l}
+    # token 有效期（毫秒），默认 24 小时
+    expiration-ms: ${APP_JWT_EXPIRATION_MS:86400000}
+  admin:
+    # 初始化管理员账号
+    username: ${APP_ADMIN_USERNAME:admin}
+    password: ${APP_ADMIN_PASSWORD:admin123}
+  points:
+    # 每日余额桶的有效期天数（获取日起 N 天后过期）
+    bucket-expiry-days: ${APP_POINTS_BUCKET_EXPIRY_DAYS:90}
+
+logging:
+  level:
+    com.lys.points: INFO

@@ -1,0 +1,118 @@
+server:
+  port: 8080
+  shutdown: graceful
+
+spring:
+  application:
+    name: points-system-v2
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/points}
+    username: ${DB_USERNAME:points}
+    password: ${DB_PASSWORD:points}
+    driver-class-name: org.postgresql.Driver
+    hikari:
+      maximum-pool-size: ${DB_POOL_SIZE:20}
+      minimum-idle: 5
+      connection-timeout: 10000
+      pool-name: points-pool
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+    baseline-on-migrate: true
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      timeout: 2000ms
+      lettuce:
+        pool:
+          max-active: 16
+          max-idle: 8
+  jackson:
+    default-property-inclusion: non_null
+    serialization:
+      write-dates-as-timestamps: false
+
+mybatis:
+  mapper-locations: classpath:mapper/*.xml
+  type-aliases-package: com.lys.points.infrastructure.persistence.po
+  configuration:
+    map-underscore-to-camel-case: true
+    cache-enabled: false
+    default-statement-timeout: 10
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus,metrics
+  endpoint:
+    health:
+      show-details: when-authorized
+  metrics:
+    tags:
+      application: points-system-v2
+
+points:
+  # 业务时区，用于计算积分桶的自然日归集
+  business-zone: ${POINTS_BUSINESS_ZONE:Asia/Shanghai}
+
+  bucket:
+    default-expire-days: 365
+    active-count-warn-threshold: 200
+
+  earn:
+    max-amount-per-request: 1000000
+
+  freeze:
+    default-timeout-minutes: 30
+
+  reversal:
+    # REJECT / NEW_BUCKET / FORCE
+    expired-bucket-policy: REJECT
+
+  expire:
+    enabled: true
+    cron: "0 0 * * * *"
+    batch-size: 500
+    # 懒结算节流窗口（毫秒）
+    settle-throttle-ms: 1000
+
+  freeze-timeout:
+    enabled: true
+    cron: "0 * * * * *"
+    batch-size: 500
+
+  idempotent:
+    retention-days: 30
+    processing-timeout-seconds: 60
+    cache-ttl-seconds: 300
+    clean-cron: "0 0 3 * * *"
+
+  recon:
+    enabled: true
+    cron: "0 0 2 * * *"
+    batch-size: 1000
+
+  lock:
+    account-wait-timeout-ms: 3000
+
+  security:
+    # 签名时间戳允许偏差（秒）
+    signature-tolerance-seconds: 300
+    nonce-ttl-seconds: 300
+    # JWT 密钥无默认值，必须由环境变量注入，否则拒绝启动
+    jwt-secret: ${POINTS_JWT_SECRET:}
+    jwt-ttl-minutes: 120
+    login-max-failures: 5
+    login-lock-minutes: 15
+
+  admin:
+    # 人工调整需要审批的金额阈值
+    approval-threshold: 10000
+    confirm-token-ttl-seconds: 300
+
+logging:
+  level:
+    com.lys.points: INFO
+    org.mybatis: WARN

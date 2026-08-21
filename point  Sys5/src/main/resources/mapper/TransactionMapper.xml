@@ -1,0 +1,157 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.lys.points.infrastructure.persistence.mapper.TransactionMapper">
+
+    <resultMap id="txnMap" type="com.lys.points.domain.transaction.PointTransaction">
+        <id property="id" column="id"/>
+        <result property="txnNo" column="txn_no"/>
+        <result property="accountId" column="account_id"/>
+        <result property="appId" column="app_id"/>
+        <result property="userId" column="user_id"/>
+        <result property="pointType" column="point_type"/>
+        <result property="txnType" column="txn_type"/>
+        <result property="direction" column="direction"/>
+        <result property="amount" column="amount"/>
+        <result property="reversedAmount" column="reversed_amount"/>
+        <result property="balanceAfter" column="balance_after"/>
+        <result property="availableAfter" column="available_after"/>
+        <result property="frozenAfter" column="frozen_after"/>
+        <result property="refTxnId" column="ref_txn_id"/>
+        <result property="freezeOrderId" column="freeze_order_id"/>
+        <result property="bizType" column="biz_type"/>
+        <result property="bizNo" column="biz_no"/>
+        <result property="idempotencyKey" column="idempotency_key"/>
+        <result property="operatorType" column="operator_type"/>
+        <result property="operatorId" column="operator_id"/>
+        <result property="remark" column="remark"/>
+        <result property="createdAt" column="created_at"/>
+    </resultMap>
+
+    <resultMap id="entryMap" type="com.lys.points.domain.transaction.TransactionEntry">
+        <id property="id" column="id"/>
+        <result property="txnId" column="txn_id"/>
+        <result property="txnNo" column="txn_no"/>
+        <result property="accountId" column="account_id"/>
+        <result property="bucketId" column="bucket_id"/>
+        <result property="entryType" column="entry_type"/>
+        <result property="amount" column="amount"/>
+        <result property="bucketExpireAt" column="bucket_expire_at"/>
+        <result property="createdAt" column="created_at"/>
+    </resultMap>
+
+    <resultMap id="bucketAmountMap" type="com.lys.points.infrastructure.persistence.po.BucketAmount">
+        <result property="bucketId" column="bucket_id"/>
+        <result property="amount" column="amount"/>
+    </resultMap>
+
+    <sql id="txnCols">
+        id, txn_no, account_id, app_id, user_id, point_type, txn_type, direction, amount,
+        reversed_amount, balance_after, available_after, frozen_after, ref_txn_id,
+        freeze_order_id, biz_type, biz_no, idempotency_key, operator_type, operator_id,
+        remark, created_at
+    </sql>
+
+    <select id="nextId" resultType="long">
+        SELECT nextval(pg_get_serial_sequence('pt_transaction', 'id'))
+    </select>
+
+    <insert id="insert">
+        INSERT INTO pt_transaction (
+            id, txn_no, account_id, app_id, user_id, point_type, txn_type, direction, amount,
+            reversed_amount, balance_after, available_after, frozen_after, ref_txn_id,
+            freeze_order_id, biz_type, biz_no, idempotency_key, operator_type, operator_id,
+            remark, created_at)
+        VALUES (
+            #{t.id}, #{t.txnNo}, #{t.accountId}, #{t.appId}, #{t.userId}, #{t.pointType},
+            #{t.txnType}, #{t.direction}, #{t.amount}, #{t.reversedAmount},
+            #{t.balanceAfter}, #{t.availableAfter}, #{t.frozenAfter}, #{t.refTxnId},
+            #{t.freezeOrderId}, #{t.bizType}, #{t.bizNo}, #{t.idempotencyKey},
+            #{t.operatorType}, #{t.operatorId}, #{t.remark}, #{t.createdAt})
+    </insert>
+
+    <insert id="batchInsertEntries">
+        INSERT INTO pt_transaction_entry
+            (txn_id, txn_no, account_id, bucket_id, entry_type, amount, bucket_expire_at, created_at)
+        VALUES
+        <foreach collection="list" item="e" separator=",">
+            (#{e.txnId}, #{e.txnNo}, #{e.accountId}, #{e.bucketId},
+             #{e.entryType}, #{e.amount}, #{e.bucketExpireAt}, #{e.createdAt})
+        </foreach>
+    </insert>
+
+    <select id="selectByNo" resultMap="txnMap">
+        SELECT <include refid="txnCols"/> FROM pt_transaction
+         WHERE txn_no = #{txnNo}
+         <if test="appId != null">AND app_id = #{appId}</if>
+    </select>
+
+    <select id="selectById" resultMap="txnMap">
+        SELECT <include refid="txnCols"/> FROM pt_transaction WHERE id = #{id}
+    </select>
+
+    <select id="selectEntriesByTxnId" resultMap="entryMap">
+        SELECT id, txn_id, txn_no, account_id, bucket_id, entry_type, amount,
+               bucket_expire_at, created_at
+          FROM pt_transaction_entry
+         WHERE txn_id = #{txnId}
+         ORDER BY id
+    </select>
+
+    <update id="addReversedAmount">
+        UPDATE pt_transaction
+           SET reversed_amount = reversed_amount + #{delta}
+         WHERE id = #{id}
+           AND created_at = #{createdAt}
+           AND reversed_amount + #{delta} &lt;= amount
+    </update>
+
+    <select id="sumRevertedByBucket" resultMap="bucketAmountMap">
+        SELECT e.bucket_id AS bucket_id, SUM(e.amount) AS amount
+          FROM pt_transaction t
+          JOIN pt_transaction_entry e ON e.txn_id = t.id
+         WHERE t.ref_txn_id = #{originalTxnId}
+         GROUP BY e.bucket_id
+    </select>
+
+    <select id="selectPageByCursor" resultMap="txnMap">
+        SELECT <include refid="txnCols"/> FROM pt_transaction
+         WHERE account_id = #{accountId}
+         <if test="types != null and types.size() > 0">
+             AND txn_type IN
+             <foreach collection="types" item="t" open="(" separator="," close=")">#{t}</foreach>
+         </if>
+         <if test="startTime != null">AND created_at &gt;= #{startTime}</if>
+         <if test="endTime != null">AND created_at &lt;= #{endTime}</if>
+         <if test="cursorCreatedAt != null">
+             AND (created_at, id) &lt; (#{cursorCreatedAt}, #{cursorId})
+         </if>
+         ORDER BY created_at DESC, id DESC
+         LIMIT #{size}
+    </select>
+
+    <select id="selectByBizNo" resultMap="txnMap">
+        SELECT <include refid="txnCols"/> FROM pt_transaction
+         WHERE app_id = #{appId} AND biz_type = #{bizType} AND biz_no = #{bizNo}
+         ORDER BY created_at DESC, id DESC
+    </select>
+
+    <select id="sumNetAmountByAccount" resultType="long">
+        SELECT COALESCE(SUM(CASE WHEN direction = 'IN'  THEN amount
+                                 WHEN direction = 'OUT' THEN -amount
+                                 ELSE 0 END), 0)
+          FROM pt_transaction
+         WHERE account_id = #{accountId}
+         <if test="from != null">AND created_at &gt; #{from}</if>
+         <if test="until != null">AND created_at &lt;= #{until}</if>
+    </select>
+
+    <select id="findUnbalancedTxnIds" resultType="long">
+        SELECT t.id
+          FROM pt_transaction t
+          LEFT JOIN pt_transaction_entry e ON e.txn_id = t.id
+         WHERE t.account_id = #{accountId}
+         GROUP BY t.id, t.amount
+        HAVING COALESCE(SUM(e.amount), 0) &lt;&gt; t.amount
+    </select>
+</mapper>

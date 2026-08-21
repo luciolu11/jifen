@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8"/>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+    <title>积分交易系统</title>
+    <link rel="stylesheet" href="/assets/app.css"/>
+</head>
+<body>
+<div id="app">
+    <!-- 顶部导航 -->
+    <header class="topbar">
+        <div class="brand">积分交易系统</div>
+        <nav class="tabs" id="tabs" hidden>
+            <button class="tab active" data-view="activities">获取积分</button>
+            <button class="tab" data-view="shop">积分商城</button>
+            <button class="tab" data-view="transfer">积分转账</button>
+            <button class="tab" data-view="history">余额桶/流水</button>
+            <button class="tab admin-only" data-view="admin" hidden>管理后台</button>
+        </nav>
+        <div class="user-box" id="userBox" hidden>
+            <span class="balance-pill" id="balancePill">0 积分</span>
+            <span class="username" id="usernameLabel"></span>
+            <button class="btn ghost" id="logoutBtn">退出</button>
+        </div>
+    </header>
+
+    <main class="content">
+        <!-- 登录 / 注册 -->
+        <section class="view auth-view" id="view-auth">
+            <div class="auth-card">
+                <div class="auth-switch">
+                    <button class="auth-tab active" data-mode="login">登录</button>
+                    <button class="auth-tab" data-mode="register">注册</button>
+                </div>
+                <div class="field">
+                    <label>用户名</label>
+                    <input id="authUsername" type="text" placeholder="请输入用户名" autocomplete="username"/>
+                </div>
+                <div class="field" id="nicknameField" hidden>
+                    <label>昵称（可选）</label>
+                    <input id="authNickname" type="text" placeholder="请输入昵称"/>
+                </div>
+                <div class="field">
+                    <label>密码</label>
+                    <input id="authPassword" type="password" placeholder="请输入密码" autocomplete="current-password"/>
+                </div>
+                <button class="btn primary block" id="authSubmit">登录</button>
+                <p class="hint">默认管理员：admin / admin123</p>
+            </div>
+        </section>
+
+        <!-- 获取积分 -->
+        <section class="view" id="view-activities" hidden>
+            <h2>通过活动获取积分</h2>
+            <div class="grid" id="activityGrid"></div>
+        </section>
+
+        <!-- 积分商城 -->
+        <section class="view" id="view-shop" hidden>
+            <h2>积分商城</h2>
+            <div class="grid" id="productGrid"></div>
+            <h3>我的兑换订单</h3>
+            <div class="table-wrap">
+                <table id="ordersTable">
+                    <thead><tr><th>时间</th><th>商品</th><th>数量</th><th>消耗积分</th></tr></thead>
+                    <tbody></tbody>
+                </table>
+            </div>
+        </section>
+
+        <!-- 积分转账 -->
+        <section class="view" id="view-transfer" hidden>
+            <h2>积分转账</h2>
+            <div class="card narrow">
+                <div class="field">
+                    <label>收款人用户名</label>
+                    <input id="transferTo" type="text" placeholder="对方用户名"/>
+                </div>
+                <div class="field">
+                    <label>转账积分</label>
+                    <input id="transferAmount" type="number" min="1" placeholder="转账数量"/>
+                </div>
+                <div class="field">
+                    <label>备注（可选）</label>
+                    <input id="transferNote" type="text" placeholder="备注"/>
+                </div>
+                <button class="btn primary block" id="transferBtn">确认转账</button>
+            </div>
+        </section>
+
+        <!-- 流水记录 -->
+        <section class="view" id="view-history" hidden>
+            <h2>我的积分桶</h2>
+            <p class="hint" style="text-align:left;margin:0 0 12px;">每天获取的积分归集为一个桶，自获取日起 90 天有效；消费时按最早过期优先扣减。</p>
+            <div class="grid" id="bucketGrid"></div>
+            <h3>积分流水</h3>
+            <div class="table-wrap">
+                <table id="txTable">
+                    <thead><tr><th>时间</th><th>类型</th><th>变动</th><th>余额</th><th>说明</th></tr></thead>
+                    <tbody></tbody>
+                </table>
+            </div>
+        </section>
+
+        <!-- 管理后台 -->
+        <section class="view" id="view-admin" hidden>
+            <h2>管理后台</h2>
+            <div class="admin-subtabs">
+                <button class="subtab active" data-sub="users">用户与积分</button>
+                <button class="subtab" data-sub="activities">活动管理</button>
+                <button class="subtab" data-sub="products">商品管理</button>
+            </div>
+
+            <div class="admin-panel" id="admin-users">
+                <div class="table-wrap">
+                    <table id="adminUsersTable">
+                        <thead><tr><th>ID</th><th>用户名</th><th>角色</th><th>状态</th><th>余额</th><th>操作</th></tr></thead>
+                        <tbody></tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div class="admin-panel" id="admin-activities" hidden>
+                <button class="btn primary" id="newActivityBtn">+ 新增活动</button>
+                <div class="table-wrap">
+                    <table id="adminActivitiesTable">
+                        <thead><tr><th>编码</th><th>名称</th><th>类型</th><th>周期</th><th>积分</th><th>启用</th><th>操作</th></tr></thead>
+                        <tbody></tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div class="admin-panel" id="admin-products" hidden>
+                <button class="btn primary" id="newProductBtn">+ 新增商品</button>
+                <div class="table-wrap">
+                    <table id="adminProductsTable">
+                        <thead><tr><th>名称</th><th>价格</th><th>库存</th><th>启用</th><th>操作</th></tr></thead>
+                        <tbody></tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <div id="toast" class="toast" hidden></div>
+</div>
+<script src="/assets/app.js"></script>
+</body>
+</html>
